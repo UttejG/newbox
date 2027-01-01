@@ -27,6 +27,11 @@ jobs:
         run: make test
       - name: Build
         run: go build ./cmd/newbox
+      - name: Check native Apple Silicon build
+        if: matrix.os == 'macos-latest'
+        run: |
+          test "$(go env GOARCH)" = arm64
+          ./newbox --dry-run --json | grep -F '"platform": "macOS arm64"'
       - name: Run integration tests (macOS only)
         if: matrix.os == 'macos-latest'
         run: make test-integration
