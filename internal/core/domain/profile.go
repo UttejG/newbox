@@ -11,6 +11,7 @@ type Profile struct {
 	Name          string // includes emoji, e.g. "🏗️ Developer"
 	Description   string
 	Categories    []string // category IDs pre-selected for this profile
+	Tools         []string // nil uses catalog recommendations; empty starts unchecked
 	AllCategories bool     // true for the "full" profile — selects every category
 }
 

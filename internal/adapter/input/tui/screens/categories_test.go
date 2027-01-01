@@ -38,19 +38,11 @@ func TestCategoriesModel_SpaceToggles(t *testing.T) {
 	}
 }
 
-func TestCategoriesModel_EnterWithNothingSelectedEmitsDone(t *testing.T) {
+func TestCategoriesModel_EmptySelectionStaysOnCategories(t *testing.T) {
 	m := screens.NewCategories(testCategories(), nil)
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatal("expected command on Enter")
-	}
-	msg := cmd()
-	done, ok := msg.(screens.CategoriesDone)
-	if !ok {
-		t.Fatalf("expected CategoriesDone, got %T", msg)
-	}
-	if len(done.Selected) != 0 {
-		t.Errorf("expected empty selection, got %v", done.Selected)
+	if cmd != nil || !strings.Contains(m.View(), "Press Space") {
+		t.Fatal("empty category selection should explain how to proceed")
 	}
 }
 

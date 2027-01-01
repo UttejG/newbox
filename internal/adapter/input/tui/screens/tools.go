@@ -2,6 +2,7 @@ package screens
 
 import (
 	"fmt"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -20,13 +21,28 @@ type ToolsModel struct {
 }
 
 func NewTools(categories []domain.Category) ToolsModel {
+	return ToolsModel{}.WithCategories(categories, nil)
+}
+
+func (m ToolsModel) WithCategories(categories []domain.Category, preset []string) ToolsModel {
+	previous := make(map[string]bool)
+	for i, cat := range m.categories {
+		for j, tool := range cat.Tools {
+			previous[tool.Name] = m.checked[i][j]
+		}
+	}
 	cursors := make([]int, len(categories))
 	checked := make([][]bool, len(categories))
 	for i, cat := range categories {
 		checked[i] = make([]bool, len(cat.Tools))
-		// Pre-check dotfiles defaults
 		for j, tool := range cat.Tools {
-			checked[i][j] = tool.DotfilesDefault
+			if value, ok := previous[tool.Name]; ok {
+				checked[i][j] = value
+			} else if preset != nil {
+				checked[i][j] = slices.Contains(preset, tool.Name)
+			} else {
+				checked[i][j] = tool.DotfilesDefault
+			}
 		}
 	}
 	return ToolsModel{categories: categories, cursors: cursors, checked: checked}
@@ -54,6 +70,8 @@ func (m ToolsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case " ":
 			idx := m.cursors[m.catIndex]
 			m.checked[m.catIndex][idx] = !m.checked[m.catIndex][idx]
+		case "r":
+			return m, func() tea.Msg { return ToolsDone{ByCategory: m.selectedByCategory()} }
 		case "tab", "enter":
 			if m.catIndex < len(m.categories)-1 {
 				m.catIndex++
@@ -86,7 +104,7 @@ func (m ToolsModel) View() string {
 	)
 	title := styles.TitleStyle.Render(cat.Name)
 	selectedCount := m.checkedCountForCat(m.catIndex)
-	sub := styles.SubtitleStyle.Render(fmt.Sprintf("%d selected  •  ★ = from your dotfiles", selectedCount))
+	sub := styles.SubtitleStyle.Render(fmt.Sprintf("%d selected here  •  ★ recommended  •  r: review all", selectedCount))
 
 	var items string
 	for i, tool := range cat.Tools {

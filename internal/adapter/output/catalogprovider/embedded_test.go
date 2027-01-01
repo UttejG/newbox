@@ -1,10 +1,38 @@
 package catalogprovider_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/uttejg/newbox/internal/adapter/output/catalogprovider"
 )
+
+func TestPresetToolsBelongToSelectedCategories(t *testing.T) {
+	p := &catalogprovider.EmbeddedProvider{}
+	cats, err := p.LoadCategories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := p.LoadProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range profiles {
+		available := map[string]bool{}
+		for _, cat := range cats {
+			if slices.Contains(profile.Categories, cat.ID) || profile.AllCategories {
+				for _, tool := range cat.Tools {
+					available[tool.Name] = true
+				}
+			}
+		}
+		for _, name := range profile.Tools {
+			if !available[name] {
+				t.Errorf("%s: %s not in preset categories", profile.ID, name)
+			}
+		}
+	}
+}
 
 func TestEmbeddedProvider_LoadCategories(t *testing.T) {
 	p := &catalogprovider.EmbeddedProvider{}

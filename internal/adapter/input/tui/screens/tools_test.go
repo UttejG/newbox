@@ -27,6 +27,24 @@ func testToolCategories() []domain.Category {
 	}
 }
 
+func TestPresetReviewKeepsEdits(t *testing.T) {
+	cats := testToolCategories()
+	cats[0].Tools[0].DotfilesDefault = true
+	m := screens.ToolsModel{}.WithCategories(cats, []string{})
+	review := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}}
+	_, cmd := m.Update(review)
+	if len(cmd().(screens.ToolsDone).ByCategory) != 0 {
+		t.Fatal("custom profile must start empty")
+	}
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	m = updated.(screens.ToolsModel).WithCategories(cats, []string{})
+	_, cmd = m.Update(review)
+	got := cmd().(screens.ToolsDone).ByCategory[cats[0].ID]
+	if len(got) != 1 || got[0].Name != "git" {
+		t.Fatalf("lost manual selection: %v", got)
+	}
+}
+
 func TestToolsModel_SpaceTogglesTool(t *testing.T) {
 	cats := testToolCategories()
 	m := screens.NewTools(cats)

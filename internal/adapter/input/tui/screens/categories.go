@@ -56,6 +56,9 @@ func (m CategoriesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.checked[m.cursor] = !m.checked[m.cursor]
 			}
 		case "tab", "enter":
+			if m.checkedCount() == 0 {
+				return m, nil
+			}
 			return m, func() tea.Msg { return CategoriesDone{Selected: m.selectedCategories()} }
 		case "esc":
 			return m, func() tea.Msg { return CategoriesBack{} }
@@ -69,6 +72,9 @@ func (m CategoriesModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m CategoriesModel) View() string {
 	title := styles.TitleStyle.Render("Select Categories")
 	sub := styles.SubtitleStyle.Render(fmt.Sprintf("Pre-selected by profile  •  %d selected", m.checkedCount()))
+	if m.checkedCount() == 0 {
+		sub = styles.SubtitleStyle.Render("Press Space to choose at least one category")
+	}
 
 	var items string
 	for i, cat := range m.categories {

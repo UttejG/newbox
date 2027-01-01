@@ -50,6 +50,7 @@ type yamlProfile struct {
 	Description   string   `yaml:"description"`
 	AllCategories bool     `yaml:"all_categories"`
 	Categories    []string `yaml:"categories"`
+	Tools         []string `yaml:"tools"`
 }
 
 type yamlProfiles struct {
@@ -119,6 +120,7 @@ func (p *EmbeddedProvider) LoadProfiles() ([]domain.Profile, error) {
 				Description:   rp.Description,
 				AllCategories: rp.AllCategories,
 				Categories:    rp.Categories,
+				Tools:         rp.Tools,
 			})
 		}
 		p.profs = profiles

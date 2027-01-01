@@ -1,7 +1,8 @@
 profiles:
   - id: developer
     name: "🏗️ Developer"
-    description: "Full development environment"
+    description: "Editor, terminal, Git and command-line tools"
+    tools: [git, jq, ripgrep, gh, VS Code, Starship]
     categories:
       - cli-essentials
       - shell-setup
@@ -22,7 +23,8 @@ profiles:
 
   - id: creative
     name: "🎨 Creative"
-    description: "Media and creative tools"
+    description: "Design, video and screen recording"
+    tools: [GIMP, VLC, OBS Studio]
     categories:
       - creative-tools
       - media-players
@@ -34,20 +36,19 @@ profiles:
 
   - id: minimal
     name: "⚡ Minimal"
-    description: "Just the essentials"
+    description: "Firefox, Git and jq"
+    tools: [Firefox, git, jq]
     categories:
       - cli-essentials
-      - shell-setup
       - web-browsers
-      - messaging
-      - security-privacy
 
   - id: full
     name: "🚀 Full"
-    description: "Everything available"
+    description: "Browse all categories with recommended tools checked"
     all_categories: true
 
   - id: custom
     name: "🔧 Custom"
     description: "Pick your own categories and tools"
+    tools: []
     categories: []
