@@ -20,7 +20,6 @@ const (
 	screenConfirm
 	screenPlanning // Plan() running in background
 	screenInstall
-	screenDone
 )
 
 // planResultMsg carries the outcome of an async Plan() call.
@@ -53,8 +52,10 @@ type AppModel struct {
 	// State accumulated across screens
 	selectedProfile    *domain.Profile
 	selectedCategories []domain.Category
-	allCategories      []domain.Category // for confirm display
-	selection          *domain.UserSelection
+	plan               *domain.InstallPlan
+	height             int
+	result             chan error
+	installErr         error
 
 	err error
 }
@@ -64,6 +65,7 @@ func NewApp(platform *domain.Platform, catalogSvc port.CatalogService, installSv
 	ctx, cancel := context.WithCancel(context.Background())
 	return &AppModel{
 		current:        screenWelcome,
+		height:         24,
 		platform:       platform,
 		catalogService: catalogSvc,
 		installSvc:     installSvc,
@@ -79,10 +81,21 @@ func (m *AppModel) Init() tea.Cmd {
 }
 
 func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Handle global quit — cancel any in-progress install before exiting.
-	if km, ok := msg.(tea.KeyMsg); ok && (km.String() == "ctrl+c") {
-		m.cancel()
-		return m, tea.Quit
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.height = size.Height
+	}
+	if km, ok := msg.(tea.KeyMsg); ok {
+		if m.current == screenInstall && m.result != nil && (km.String() == "q" || km.String() == "ctrl+c") {
+			m.cancel()
+			return m, nil
+		}
+		if km.String() == "ctrl+c" || (km.String() == "q" && (m.err != nil || m.current == screenPlanning)) {
+			m.cancel()
+			return m, tea.Quit
+		}
+	}
+	if m.err != nil {
+		return m, nil
 	}
 
 	switch m.current {
@@ -102,15 +115,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.err = result.err
 				return m, nil
 			}
-			ch := make(chan domain.ProgressEvent, 100)
-			m.installModel = screens.NewInstall(result.plan, m.dryRun, ch)
-			m.current = screenInstall
-			ctx := m.ctx
-			go func() {
-				defer close(ch)
-				_ = m.installSvc.Execute(ctx, result.plan, ch)
-			}()
-			return m, m.installModel.Init()
+			m.plan = result.plan
+			m.confirm = screens.NewConfirm(m.plan, m.height)
+			m.current = screenConfirm
+			return m, m.confirm.Init()
 		}
 		return m, nil
 	case screenInstall:
@@ -136,11 +144,12 @@ func (m *AppModel) View() string {
 	case screenConfirm:
 		return m.confirm.View()
 	case screenPlanning:
-		return "\n  Planning installation…\n"
+		return "\n  Planning installation…  q: cancel\n"
 	case screenInstall:
+		if m.result != nil && m.ctx.Err() != nil {
+			return "\n  Cancelling installation…\n"
+		}
 		return m.installModel.View()
-	case screenDone:
-		return m.doneView()
 	}
 	return ""
 }
@@ -190,7 +199,6 @@ func (m *AppModel) transitionToCategories() (tea.Model, tea.Cmd) {
 		m.err = err
 		return m, nil
 	}
-	m.allCategories = cats
 	m.categories = screens.NewCategories(cats, m.selectedProfile)
 	m.current = screenCategories
 	return m, m.categories.Init()
@@ -221,14 +229,21 @@ func (m *AppModel) updateTools(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.tools = updated.(screens.ToolsModel)
 
 	if ev, ok := msg.(screens.ToolsDone); ok {
-		m.selection = &domain.UserSelection{
+		if m.installSvc == nil {
+			m.err = fmt.Errorf("installation is not supported on %s", m.platform.OS)
+			return m, nil
+		}
+		sel := &domain.UserSelection{
 			Profile:         m.selectedProfile,
 			Platform:        m.platform,
 			ToolsByCategory: ev.ByCategory,
 		}
-		m.confirm = screens.NewConfirm(m.selection, m.allCategories)
-		m.current = screenConfirm
-		return m, m.confirm.Init()
+		m.current = screenPlanning
+		svc, ctx := m.installSvc, m.ctx
+		return m, func() tea.Msg {
+			plan, err := svc.Plan(ctx, sel)
+			return planResultMsg{plan: plan, err: err}
+		}
 	}
 	if _, ok := msg.(screens.ToolsBack); ok {
 		m.current = screenCategories
@@ -242,11 +257,17 @@ func (m *AppModel) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.confirm = updated.(screens.ConfirmModel)
 
 	if _, ok := msg.(screens.ConfirmProceed); ok {
-		if m.installSvc != nil {
-			return m.transitionToInstall()
-		}
-		m.current = screenDone
-		return m, tea.Quit
+		ch := make(chan domain.ProgressEvent, 16)
+		result := make(chan error, 1)
+		m.result = result
+		m.installModel = screens.NewInstall(m.plan, m.dryRun, ch)
+		m.current = screenInstall
+		svc, ctx, plan := m.installSvc, m.ctx, m.plan
+		go func() {
+			defer close(ch)
+			result <- svc.Execute(ctx, plan, ch)
+		}()
+		return m, m.installModel.Init()
 	}
 	if _, ok := msg.(screens.ConfirmBack); ok {
 		m.current = screenTools
@@ -255,28 +276,24 @@ func (m *AppModel) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *AppModel) transitionToInstall() (tea.Model, tea.Cmd) {
-	m.current = screenPlanning
-	svc := m.installSvc
-	sel := m.selection
-	ctx := m.ctx
-	return m, func() tea.Msg {
-		plan, err := svc.Plan(ctx, sel)
-		return planResultMsg{plan: plan, err: err}
-	}
-}
-
 func (m *AppModel) updateInstall(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(screens.InstallDoneMsg); ok && m.result != nil {
+		m.installErr = <-m.result
+		m.result = nil
+		if m.ctx.Err() != nil {
+			m.installErr = m.ctx.Err()
+			return m, tea.Quit
+		}
+		msg = screens.InstallDoneMsg{Err: m.installErr}
+	}
 	updated, cmd := m.installModel.Update(msg)
 	m.installModel = updated.(screens.InstallModel)
 	return m, cmd
 }
 
-func (m *AppModel) doneView() string {
-	return ""
-}
-
-// FinalSelection returns the user's selection after the TUI completes.
-func (m *AppModel) FinalSelection() *domain.UserSelection {
-	return m.selection
+func (m *AppModel) Result() (string, error) {
+	if m.current == screenInstall {
+		return m.installModel.Summary(), m.installErr
+	}
+	return "", m.err
 }

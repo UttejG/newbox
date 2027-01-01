@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -164,21 +163,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	appModel := finalModel.(*tui.AppModel)
-	sel := appModel.FinalSelection()
-	if sel != nil && sel.TotalCount() > 0 {
-		fmt.Printf("\nSelected %d tools:\n", sel.TotalCount())
-		catIDs := make([]string, 0, len(sel.ToolsByCategory))
-		for catID := range sel.ToolsByCategory {
-			catIDs = append(catIDs, catID)
-		}
-		sort.Strings(catIDs)
-		for _, catID := range catIDs {
-			fmt.Printf("  %s:\n", catID)
-			for _, t := range sel.ToolsByCategory[catID] {
-				fmt.Printf("    • %s\n", t.Name)
-			}
-		}
+	result, err := finalModel.(*tui.AppModel).Result()
+	if result != "" {
+		fmt.Println(result)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
@@ -218,6 +209,7 @@ func runSummary(platform *domain.Platform, catalogSvc port.CatalogService, insta
 		type jsonSummary struct {
 			WouldInstall     int `json:"would_install"`
 			AlreadyInstalled int `json:"already_installed"`
+			Unavailable      int `json:"unavailable"`
 		}
 		type jsonOut struct {
 			Platform string      `json:"platform"`
@@ -228,7 +220,7 @@ func runSummary(platform *domain.Platform, catalogSvc port.CatalogService, insta
 
 		steps := make([]jsonStep, 0, len(plan.Steps))
 		for _, step := range plan.Steps {
-			status := "dry_run"
+			status := string(step.Status)
 			if step.Status == domain.StatusSkipped {
 				status = "already_installed"
 			}
@@ -246,6 +238,7 @@ func runSummary(platform *domain.Platform, catalogSvc port.CatalogService, insta
 			Summary: jsonSummary{
 				WouldInstall:     len(plan.PendingSteps()),
 				AlreadyInstalled: len(plan.SkippedSteps()),
+				Unavailable:      len(plan.Steps) - len(plan.PendingSteps()) - len(plan.SkippedSteps()),
 			},
 		}
 
@@ -265,11 +258,13 @@ func runSummary(platform *domain.Platform, catalogSvc port.CatalogService, insta
 			fmt.Printf("  [ dry-run ] %s\n", step.Command)
 		case domain.StatusSkipped:
 			fmt.Printf("  [ skip    ] %s  (already installed)\n", step.Command)
+		case domain.StatusUnavailable:
+			fmt.Printf("  [ unavailable ] %s: %v\n", step.Tool.Name, step.Error)
 		}
 	}
 	pending := plan.PendingSteps()
 	skipped := plan.SkippedSteps()
-	fmt.Printf("\n  Total: %d would install, %d would skip\n", len(pending), len(skipped))
+	fmt.Printf("\n  Total: %d would install, %d would skip, %d unavailable\n", len(pending), len(skipped), len(plan.Steps)-len(pending)-len(skipped))
 }
 
 func runList(platform *domain.Platform, args []string) error {

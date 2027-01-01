@@ -9,27 +9,39 @@ import (
 	"github.com/uttejg/newbox/internal/core/domain"
 )
 
-func testSelection() *domain.UserSelection {
-	return &domain.UserSelection{
-		ToolsByCategory: map[string][]domain.Tool{
-			"cli": {{Name: "git"}, {Name: "jq"}},
+func testPlan() *domain.InstallPlan {
+	return &domain.InstallPlan{
+		Steps: []domain.ExecutionStep{
+			{Tool: domain.Tool{Name: "git"}, Status: domain.StatusPending, Command: "brew install git"},
+			{Tool: domain.Tool{Name: "jq"}, Status: domain.StatusSkipped},
 		},
 	}
 }
 
+func TestDryRunReviewCanScrollButNotInstall(t *testing.T) {
+	plan := testPlan()
+	plan.DryRun = true
+	m := screens.NewConfirm(plan, 10)
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	if !strings.Contains(updated.View(), "jq") {
+		t.Fatal("second step not reachable")
+	}
+	if _, cmd := updated.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+		t.Fatal("dry run must not proceed to installation")
+	}
+}
+
 func TestConfirmModel_ViewContainsInstall(t *testing.T) {
-	cats := []domain.Category{{ID: "cli", Name: "CLI Tools"}}
-	m := screens.NewConfirm(testSelection(), cats)
+	m := screens.NewConfirm(testPlan(), 24)
 	if !strings.Contains(m.View(), "Install") {
 		t.Error("expected 'Install' in confirm view")
 	}
 }
 
 func TestConfirmModel_ViewContainsToolNames(t *testing.T) {
-	cats := []domain.Category{{ID: "cli", Name: "CLI Tools"}}
-	m := screens.NewConfirm(testSelection(), cats)
+	m := screens.NewConfirm(testPlan(), 24)
 	view := m.View()
-	for _, name := range []string{"git", "jq"} {
+	for _, name := range []string{"brew install git", "jq", "already installed"} {
 		if !strings.Contains(view, name) {
 			t.Errorf("expected tool name %q in confirm view", name)
 		}
@@ -37,25 +49,20 @@ func TestConfirmModel_ViewContainsToolNames(t *testing.T) {
 }
 
 func TestConfirmModel_EnterEmitsConfirmProceed(t *testing.T) {
-	cats := []domain.Category{{ID: "cli", Name: "CLI Tools"}}
-	m := screens.NewConfirm(testSelection(), cats)
+	m := screens.NewConfirm(testPlan(), 24)
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("expected command on Enter with non-empty selection")
 	}
 	msg := cmd()
-	cp, ok := msg.(screens.ConfirmProceed)
+	_, ok := msg.(screens.ConfirmProceed)
 	if !ok {
 		t.Fatalf("expected ConfirmProceed, got %T", msg)
-	}
-	if cp.Selection.TotalCount() != 2 {
-		t.Errorf("expected 2 tools in selection, got %d", cp.Selection.TotalCount())
 	}
 }
 
 func TestConfirmModel_EmptySelectionEnterNoCmd(t *testing.T) {
-	empty := &domain.UserSelection{ToolsByCategory: map[string][]domain.Tool{}}
-	m := screens.NewConfirm(empty, nil)
+	m := screens.NewConfirm(&domain.InstallPlan{}, 24)
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd != nil {
 		t.Error("expected no command on Enter with empty selection")
@@ -63,7 +70,7 @@ func TestConfirmModel_EmptySelectionEnterNoCmd(t *testing.T) {
 }
 
 func TestConfirmModel_EscEmitsConfirmBack(t *testing.T) {
-	m := screens.NewConfirm(testSelection(), nil)
+	m := screens.NewConfirm(testPlan(), 24)
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if cmd == nil {
 		t.Fatal("expected command on Esc")

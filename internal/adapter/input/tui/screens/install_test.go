@@ -46,8 +46,8 @@ func TestInstallModel_InstallDoneMsgSetsDone(t *testing.T) {
 	m, _ := makeInstallModel(steps, false)
 	updated, _ := m.Update(screens.InstallDoneMsg{})
 	im := updated.(screens.InstallModel)
-	if !strings.Contains(im.View(), "Done") {
-		t.Error("expected 'Done' in view after InstallDoneMsg")
+	if !strings.Contains(im.View(), "Setup results") {
+		t.Error("expected results after InstallDoneMsg")
 	}
 }
 

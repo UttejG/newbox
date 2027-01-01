@@ -294,17 +294,14 @@ func TestInstallService_Execute_DryRun(t *testing.T) {
 	if err := svc.Execute(context.Background(), plan, nil); err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	// In dry-run, Install is still called (via DryRunRunner in production; fake here)
-	if len(fake.InstallCalls) != 1 {
-		t.Errorf("expected 1 install call, got %d", len(fake.InstallCalls))
+	if len(fake.InstallCalls) != 0 {
+		t.Errorf("dry-run called Install %d times", len(fake.InstallCalls))
 	}
 }
 
 // ── Resume state ─────────────────────────────────────────────────────────────
 
-// TestInstallService_Execute_SkipsCompletedTools verifies that tools already
-// marked completed in the persisted state are not reinstalled.
-func TestInstallService_Execute_SkipsCompletedTools(t *testing.T) {
+func TestInstallService_Execute_FreshPlanOverridesStaleCompletion(t *testing.T) {
 	tools := []domain.Tool{
 		{Name: "git", MacOS: &domain.PackageRef{Formula: "git"}},
 		{Name: "vim", MacOS: &domain.PackageRef{Formula: "vim"}},
@@ -324,12 +321,8 @@ func TestInstallService_Execute_SkipsCompletedTools(t *testing.T) {
 		t.Fatalf("Execute() error = %v", err)
 	}
 
-	// Only vim should be installed; git was already completed.
-	if len(fake.InstallCalls) != 1 {
-		t.Errorf("expected 1 install call (vim only), got %d: %v", len(fake.InstallCalls), fake.InstallCalls)
-	}
-	if len(fake.InstallCalls) == 1 && fake.InstallCalls[0].Formula != "vim" {
-		t.Errorf("expected install call for vim, got %v", fake.InstallCalls[0])
+	if len(fake.InstallCalls) != 2 || fake.InstallCalls[0].Formula != "git" {
+		t.Errorf("expected both missing tools, got %v", fake.InstallCalls)
 	}
 }
 

@@ -69,12 +69,18 @@ newbox --version    # Print version
 
            │
            ▼
-  Installing... (3/13)
+  Review installation:  [Esc: edit, Enter: install]
+  Signal    brew install --cask signal
+  Telegram  already installed
+
+           │
+           ▼
+  Installing... (2/12)
   ✅ Signal
-  ✅ Telegram
+  ✅ Firefox
   ⏳ WhatsApp (installing)
   ⬚  Discord
-  ░░░░████████ 23%
+  ██░░░░░░░░░░ 17%
 ```
 
 ## Features
@@ -118,7 +124,10 @@ newbox --version    # Print version
 
 ## Dry-Run Mode
 
-Preview your install plan without making any changes:
+Preview commands without making changes or checking installed status.
+Use ↑/↓ to scroll the review and Esc to edit. In a real run, newbox checks
+installed status before confirmation and excludes already installed and
+unavailable tools from execution. Press `q` to cancel during installation.
 
 ```bash
 newbox --dry-run
@@ -136,9 +145,9 @@ newbox --dry-run --json
   "profile": "all",
   "steps": [
     {"tool": "Signal", "command": "brew install --cask signal", "status": "dry_run"},
-    {"tool": "git",    "command": "brew install git",           "status": "already_installed"}
+    {"tool": "git",    "command": "brew install git",           "status": "dry_run"}
   ],
-  "summary": {"would_install": 12, "already_installed": 5}
+  "summary": {"would_install": 2, "already_installed": 0, "unavailable": 0}
 }
 ```
 

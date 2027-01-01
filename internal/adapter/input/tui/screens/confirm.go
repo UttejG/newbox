@@ -2,33 +2,40 @@ package screens
 
 import (
 	"fmt"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/uttejg/newbox/internal/adapter/input/tui/styles"
 	"github.com/uttejg/newbox/internal/core/domain"
 )
 
-type ConfirmProceed struct{ Selection *domain.UserSelection }
+type ConfirmProceed struct{}
 type ConfirmBack struct{}
 
 type ConfirmModel struct {
-	selection  *domain.UserSelection
-	categories []domain.Category // ordered category names for display
+	plan         *domain.InstallPlan
+	offset, rows int
 }
 
-func NewConfirm(selection *domain.UserSelection, categories []domain.Category) ConfirmModel {
-	return ConfirmModel{selection: selection, categories: categories}
+func NewConfirm(plan *domain.InstallPlan, height int) ConfirmModel {
+	return ConfirmModel{plan: plan, rows: max(1, height-9)}
 }
 
 func (m ConfirmModel) Init() tea.Cmd { return nil }
 
 func (m ConfirmModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.rows = max(1, msg.Height-9)
 	case tea.KeyMsg:
 		switch msg.String() {
+		case "down", "j":
+			m.offset++
+		case "up", "k":
+			m.offset--
 		case "enter":
-			if m.selection.TotalCount() > 0 {
-				return m, func() tea.Msg { return ConfirmProceed{Selection: m.selection} }
+			if !m.plan.DryRun && len(m.plan.PendingSteps()) > 0 {
+				return m, func() tea.Msg { return ConfirmProceed{} }
 			}
 		case "esc":
 			return m, func() tea.Msg { return ConfirmBack{} }
@@ -36,47 +43,34 @@ func (m ConfirmModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	}
+	m.offset = max(0, min(m.offset, len(m.plan.Steps)-m.rows))
 	return m, nil
 }
 
 func (m ConfirmModel) View() string {
-	title := styles.TitleStyle.Render("Review Selections")
-
-	total := m.selection.TotalCount()
-	sub := styles.SubtitleStyle.Render(fmt.Sprintf("%d tools selected", total))
-
-	var body string
-	for _, cat := range m.categories {
-		tools, ok := m.selection.ToolsByCategory[cat.ID]
-		if !ok || len(tools) == 0 {
-			continue
+	total := len(m.plan.Steps)
+	pending, skipped := len(m.plan.PendingSteps()), len(m.plan.SkippedSteps())
+	title, action := "Review installation", "Enter: Install"
+	if m.plan.DryRun {
+		title, action = "Dry run", "Preview only. Installed status not checked."
+	} else if pending == 0 {
+		action = "Nothing to install."
+	}
+	end := min(total, m.offset+m.rows)
+	var body strings.Builder
+	for _, step := range m.plan.Steps[m.offset:end] {
+		detail := step.Command
+		switch step.Status {
+		case domain.StatusSkipped:
+			detail = "already installed"
+		case domain.StatusUnavailable:
+			detail = styles.WarningTextStyle.Render(fmt.Sprintf("unavailable: %v", step.Error))
 		}
-
-		catName := styles.CatHeaderStyle.Render(
-			fmt.Sprintf("%s (%d)", cat.Name, len(tools)),
-		)
-		body += "  " + catName + "\n"
-		for _, t := range tools {
-			marker := ""
-			if t.DotfilesDefault {
-				marker = styles.DotfilesMarker.String()
-			}
-			body += "    • " + t.Name + marker + "\n"
-		}
-		body += "\n"
+		fmt.Fprintf(&body, "  %s  %s\n", step.Tool.Name, detail)
 	}
-
-	if total == 0 {
-		body = styles.WarningTextStyle.Render("  Nothing selected. Go back and choose some tools.") + "\n\n"
+	if total > m.rows {
+		fmt.Fprintf(&body, "  %d-%d of %d  (up/down to scroll)\n", m.offset+1, end, total)
 	}
-
-	var proceedHint string
-	if total > 0 {
-		proceedHint = styles.ProceedStyle.Render("  Enter: Install")
-	} else {
-		proceedHint = styles.MutedTextStyle.Render("  (select tools first)")
-	}
-	help := styles.HelpStyle.Render("  Esc: go back  •  q: quit")
-
-	return "\n" + title + "\n" + sub + "\n\n" + body + proceedHint + "\n" + help + "\n"
+	return fmt.Sprintf("\n%s\n  %d to install, %d already installed, %d unavailable\n\n%s\n  %s\n  Esc: edit  •  q: quit\n",
+		styles.TitleStyle.Render(title), pending, skipped, total-pending-skipped, body.String(), action)
 }

@@ -14,13 +14,14 @@ import (
 type InstallMsg domain.ProgressEvent
 
 // InstallDoneMsg signals the progress channel was closed.
-type InstallDoneMsg struct{}
+type InstallDoneMsg struct{ Err error }
 
 // InstallModel is the TUI screen shown during (or previewing) installation.
 type InstallModel struct {
 	steps    []domain.ExecutionStep
 	dryRun   bool
 	done     bool
+	err      error
 	total    int // total pending/dry-run steps
 	progress <-chan domain.ProgressEvent
 	width    int
@@ -56,6 +57,7 @@ func (m InstallModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case InstallDoneMsg:
 		m.done = true
+		m.err = msg.Err
 		return m, nil
 
 	case tea.WindowSizeMsg:
@@ -63,11 +65,25 @@ func (m InstallModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		switch msg.String() {
-		case "q", "ctrl+c", "enter":
+		case "enter":
+			if m.done {
+				return m, tea.Quit
+			}
+		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
 	}
 	return m, nil
+}
+
+func (m InstallModel) Summary() string {
+	counts := map[domain.InstallStatus]int{}
+	for _, step := range m.steps {
+		counts[step.Status]++
+	}
+	return fmt.Sprintf("%d installed, %d already installed, %d failed, %d unavailable, %d remaining",
+		counts[domain.StatusDone], counts[domain.StatusSkipped], counts[domain.StatusFailed],
+		counts[domain.StatusUnavailable], counts[domain.StatusPending]+counts[domain.StatusInstalling])
 }
 
 func (m InstallModel) View() string {
@@ -96,12 +112,16 @@ func (m InstallModel) View() string {
 	}
 
 	var footer string
+	help := styles.HelpStyle.Render("  q: cancel")
 	if m.done {
-		footer = "\n  " + lipgloss.NewStyle().Foreground(styles.Success).Bold(true).
-			Render("✓ Done! Press Enter or q to quit") + "\n"
+		title = styles.TitleStyle.Render("Setup results")
+		footer = "\n  " + m.Summary() + "\n"
+		if m.err != nil {
+			footer += styles.WarningTextStyle.Render(m.err.Error()) + "\n"
+		}
+		help = styles.HelpStyle.Render("  Enter or q: quit")
 	}
 
-	help := styles.HelpStyle.Render("  q: quit")
 	return "\n" + title + "\n\n" + rows.String() + progressBar + footer + help + "\n"
 }
 
@@ -114,6 +134,8 @@ func (m InstallModel) renderStep(s domain.ExecutionStep) string {
 	switch s.Status {
 	case domain.StatusSkipped:
 		status = lipgloss.NewStyle().Foreground(styles.Muted).Render("already installed")
+	case domain.StatusUnavailable:
+		status = styles.WarningTextStyle.Render(fmt.Sprintf("unavailable: %v", s.Error))
 	case domain.StatusFailed:
 		msg := ""
 		if s.Error != nil {
