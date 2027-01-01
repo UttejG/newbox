@@ -15,6 +15,7 @@ type FlatpakManager struct {
 	runner       port.CommandRunner
 	loadOnce     sync.Once
 	installedRaw string // cached stdout from `flatpak list --app`
+	loadErr      error
 }
 
 // NewFlatpak creates a FlatpakManager backed by the given CommandRunner.
@@ -35,12 +36,13 @@ func (f *FlatpakManager) IsInstalled(ctx context.Context, ref domain.PackageRef)
 	}
 	f.loadOnce.Do(func() {
 		res, err := f.runner.Run(ctx, "flatpak", []string{"list", "--app"})
+		f.loadErr = err
 		if err != nil || res.DryRun {
 			return
 		}
 		f.installedRaw = res.Stdout
 	})
-	return strings.Contains(f.installedRaw, ref.Flatpak), nil
+	return strings.Contains(f.installedRaw, ref.Flatpak), f.loadErr
 }
 
 func (f *FlatpakManager) BuildCommand(ref domain.PackageRef) string {

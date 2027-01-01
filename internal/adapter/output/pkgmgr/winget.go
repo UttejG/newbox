@@ -44,18 +44,22 @@ func (w *WingetManager) BuildCommand(ref domain.PackageRef) string {
 	if ref.Winget == "" {
 		return ""
 	}
-	return "winget install --id " + ref.Winget + " --exact --silent"
+	return "winget " + strings.Join(wingetInstallArgs(ref), " ")
 }
 
 func (w *WingetManager) Install(ctx context.Context, ref domain.PackageRef) (*port.RunResult, error) {
 	if ref.Winget == "" {
 		return nil, fmt.Errorf("no winget ID for this package")
 	}
-	return w.runner.Run(ctx, "winget", []string{
+	return w.runner.Run(ctx, "winget", wingetInstallArgs(ref))
+}
+
+func wingetInstallArgs(ref domain.PackageRef) []string {
+	return []string{
 		"install",
 		"--id", ref.Winget,
 		"--exact",
 		"--silent",
 		"--accept-package-agreements",
-	})
+	}
 }

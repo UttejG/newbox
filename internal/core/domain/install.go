@@ -6,12 +6,13 @@ import "time"
 type InstallStatus string
 
 const (
-	StatusPending    InstallStatus = "pending"
-	StatusInstalling InstallStatus = "installing"
-	StatusDone       InstallStatus = "done"
-	StatusSkipped    InstallStatus = "skipped" // already installed
-	StatusFailed     InstallStatus = "failed"
-	StatusDryRun     InstallStatus = "dry_run" // would install (dry-run mode)
+	StatusPending     InstallStatus = "pending"
+	StatusInstalling  InstallStatus = "installing"
+	StatusDone        InstallStatus = "done"
+	StatusSkipped     InstallStatus = "skipped" // already installed
+	StatusFailed      InstallStatus = "failed"
+	StatusUnavailable InstallStatus = "unavailable"
+	StatusDryRun      InstallStatus = "dry_run" // would install (dry-run mode)
 )
 
 // ExecutionStep represents one installation action.

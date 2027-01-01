@@ -80,16 +80,22 @@ func (s *InstallService) Plan(ctx context.Context, selection *domain.UserSelecti
 			Command: s.pkgMgr.BuildCommand(*ref),
 		}
 
-		if s.dryRun {
+		if step.Command == "" {
+			step.Status = domain.StatusUnavailable
+			step.Error = fmt.Errorf("no compatible package manager")
+		} else if s.dryRun {
 			// In dry-run mode mark everything as "would install" — we can't
 			// reliably query real install status through a dry-run runner.
 			step.Status = domain.StatusDryRun
 		} else {
 			installed, err := s.pkgMgr.IsInstalled(ctx, *ref)
-			if err != nil {
-				return nil, fmt.Errorf("checking %s: %w", tool.Name, err)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
-			if installed {
+			if err != nil {
+				step.Status = domain.StatusUnavailable
+				step.Error = fmt.Errorf("cannot check installation: %w", err)
+			} else if installed {
 				step.Status = domain.StatusSkipped
 			} else {
 				step.Status = domain.StatusPending
@@ -103,6 +109,9 @@ func (s *InstallService) Plan(ctx context.Context, selection *domain.UserSelecti
 }
 
 func (s *InstallService) Execute(ctx context.Context, plan *domain.InstallPlan, progress chan<- domain.ProgressEvent) error {
+	if plan.DryRun || s.dryRun || len(plan.PendingSteps()) == 0 {
+		return nil
+	}
 	// Load or initialise state for resume tracking.
 	var state *domain.InstallState
 	if s.store != nil {
@@ -132,15 +141,6 @@ func (s *InstallService) Execute(ctx context.Context, plan *domain.InstallPlan, 
 		}
 
 		step := &steps[i]
-
-		// Resume: skip tools already completed in a previous run.
-		if state.IsCompleted(step.Tool.Name) {
-			if progress != nil {
-				step.Status = domain.StatusDone
-				progress <- domain.ProgressEvent{Step: *step, Index: i, Total: total}
-			}
-			continue
-		}
 
 		if progress != nil {
 			step.Status = domain.StatusInstalling
