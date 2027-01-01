@@ -8,6 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -30,6 +33,19 @@ var (
 	date    = "unknown"
 )
 
+// Prefer native Homebrew for both detection and execution, even before the
+// user has loaded brew shellenv or when Intel Homebrew is first on PATH.
+func preferHomebrew(bin string) error {
+	if _, err := exec.LookPath(filepath.Join(bin, "brew")); err != nil {
+		return nil
+	}
+	path := os.Getenv("PATH")
+	if path == "" {
+		return os.Setenv("PATH", bin)
+	}
+	return os.Setenv("PATH", bin+string(os.PathListSeparator)+path)
+}
+
 func main() {
 	// Parse all global flags first so --version is always honoured, even when
 	// followed by a subcommand (e.g. "newbox --version list").
@@ -42,6 +58,13 @@ func main() {
 	if *showVersion {
 		fmt.Printf("newbox %s (commit: %s, built: %s)\n", version, commit, date)
 		return
+	}
+
+	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+		if err := preferHomebrew("/opt/homebrew/bin"); err != nil {
+			fmt.Fprintf(os.Stderr, "Error configuring Homebrew: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	// Check for 'list' subcommand in the remaining (non-flag) arguments.

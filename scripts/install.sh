@@ -20,6 +20,10 @@ error()   { echo -e "${RED}[newbox]${NC} $*" >&2; exit 1; }
 # Detect OS and arch
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
+# A shell running under Rosetta reports x86_64 even on Apple Silicon.
+if [[ "$OS" == darwin && "$ARCH" == x86_64 ]] && [[ "$(/usr/sbin/sysctl -in sysctl.proc_translated 2>/dev/null)" == 1 ]]; then
+  ARCH=arm64
+fi
 case "$ARCH" in
   x86_64)  ARCH="amd64" ;;
   aarch64|arm64) ARCH="arm64" ;;

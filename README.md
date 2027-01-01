@@ -11,6 +11,11 @@ newbox is a cross-platform CLI that helps you install your favorite tools on a f
 curl -sSL https://raw.githubusercontent.com/UttejG/newbox/main/scripts/install.sh | bash
 ```
 
+On Apple Silicon (M-series), the installer selects the native `darwin_arm64` build
+even from a Rosetta terminal. Install [Homebrew](https://brew.sh/) first for
+Homebrew packages. Native newbox prefers `/opt/homebrew/bin` when it contains
+`brew`, without changing your shell configuration.
+
 **Windows (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/UttejG/newbox/main/scripts/install.ps1 | iex
