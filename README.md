@@ -55,7 +55,7 @@ newbox --version    # Print version
   ▸ 🏗️  Developer   Full dev environment
     🎨  Creative    Media and design tools
     ⚡  Minimal     Just the essentials
-    🚀  Full        Everything available
+    🚀  Full        Browse all categories
     🔧  Custom      Pick your own
 
            │
@@ -82,10 +82,10 @@ newbox --version    # Print version
 - **Interactive TUI** — navigate with arrow keys, toggle with space
 - **5 profiles** — Developer, Creative, Minimal, Full, Custom
 - **23 categories** — from messaging to cloud CLIs to AI tools
-- **100+ tools** — with per-OS package mappings
+- **90+ tools** — with per-OS package mappings
 - **Dry-run mode** — preview everything before installing
 - **Resume support** — picks up where it left off if interrupted
-- **dotfiles integration** — tools from your existing dotfiles pre-selected (★)
+- **Editable presets** — Minimal starts with Firefox, Git and jq; Custom starts empty. Full opens every category with catalog recommendations (★) checked. Press `r` from any tool list to review all choices, or `Esc` from review to edit them.
 - **Cross-platform** — macOS (brew/mas), Windows (winget), Linux (apt/dnf/pacman/flatpak)
 
 ## Categories

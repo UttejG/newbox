@@ -174,6 +174,7 @@ func (m *AppModel) updateProfile(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ev, ok := msg.(screens.ProfileSelected); ok {
 		profile := ev.Profile
 		m.selectedProfile = &profile
+		m.tools = screens.ToolsModel{}
 		return m.transitionToCategories()
 	}
 	if _, ok := msg.(screens.ProfileBack); ok {
@@ -210,18 +211,7 @@ func (m *AppModel) updateCategories(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) transitionToTools() (tea.Model, tea.Cmd) {
-	if len(m.selectedCategories) == 0 {
-		// Skip tools, go straight to confirm with empty selection
-		m.selection = &domain.UserSelection{
-			Profile:         m.selectedProfile,
-			Platform:        m.platform,
-			ToolsByCategory: map[string][]domain.Tool{},
-		}
-		m.confirm = screens.NewConfirm(m.selection, m.allCategories)
-		m.current = screenConfirm
-		return m, m.confirm.Init()
-	}
-	m.tools = screens.NewTools(m.selectedCategories)
+	m.tools = m.tools.WithCategories(m.selectedCategories, m.selectedProfile.Tools)
 	m.current = screenTools
 	return m, m.tools.Init()
 }
@@ -241,7 +231,8 @@ func (m *AppModel) updateTools(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.confirm.Init()
 	}
 	if _, ok := msg.(screens.ToolsBack); ok {
-		return m.transitionToCategories()
+		m.current = screenCategories
+		return m, nil
 	}
 	return m, cmd
 }
@@ -258,7 +249,8 @@ func (m *AppModel) updateConfirm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if _, ok := msg.(screens.ConfirmBack); ok {
-		return m.transitionToTools()
+		m.current = screenTools
+		return m, nil
 	}
 	return m, cmd
 }
